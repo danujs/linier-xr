@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LinierXR — Lab Transformasi Linier 3D & VR</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <!-- Three.js Core & OrbitControls via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#151e32',
+              950: '#090d16',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090d16;
+      color: #f8fafc;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+    }
+
+    /* Custom Scrollbar untuk Panel Glassmorphism */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.5);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(99, 102, 241, 0.8);
+    }
+
+    /* Input Number bersih */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 1;
+    }
+
+    /* Animasi pulse lembut untuk indikator AI */
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 12px rgba(99, 102, 241, 0.3); }
+      50% { box-shadow: 0 0 22px rgba(56, 189, 248, 0.6); }
+    }
+    .ai-glow {
+      animation: pulseGlow 3s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased">
+
+  <!-- KANVAS 3D UTAMA -->
+  <div id="canvas-container"></div>
+
+  <!-- NOTIFIKASI TOAST (Pengganti alert) -->
+  <div id="toast-box" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 translate-y-[-10px]">
+    <div id="toast-content" class="bg-slate-900/95 border border-indigo-500/50 text-slate-100 px-4 py-2.5 rounded-xl shadow-2xl backdrop-blur-md text-sm font-medium flex items-center gap-2">
+      <span id="toast-icon">ℹ️</span>
+      <span id="toast-text">Pesan sistem</span>
+    </div>
+  </div>
+
+  <!-- HEADER / TOP BAR -->
+  <header class="fixed top-0 left-0 right-0 z-20 px-4 py-3 flex flex-wrap items-center justify-between gap-3 bg-slate-950/75 backdrop-blur-md border-b border-slate-800/80">
+    <!-- Brand & Judul -->
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/20 font-mono font-bold text-slate-950 text-lg">
+        R³
+      </div>
+      <div>
+        <h1 class="text-sm sm:text-base font-bold tracking-tight text-white flex items-center gap-2">
+          LinierXR <span class="text-xs font-normal px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Aljabar Linier</span>
+        </h1>
+        <p class="text-[11px] text-slate-400 hidden sm:block">Visualisasi Transformasi Matriks 3×3, Vektor Basis & Determinan</p>
+      </div>
+    </div>
+
+    <!-- Stepper Alur Belajar (15-20 Menit) -->
+    <nav aria-label="Tahapan Pembelajaran" class="flex items-center bg-slate-900/90 p-1 rounded-xl border border-slate-800 overflow-x-auto max-w-full">
+      <button onclick="setLearningStep(1)" id="step-btn-1" class="step-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-indigo-600 text-white shadow">
+        <span class="w-4 h-4 rounded-full bg-white/20 text-[10px] flex items-center justify-center">1</span>
+        <span>Basis & Ruang (5m)</span>
+      </button>
+      <button onclick="setLearningStep(2)" id="step-btn-2" class="step-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition flex items-center gap-1.5">
+        <span class="w-4 h-4 rounded-full bg-slate-800 text-[10px] flex items-center justify-center">2</span>
+        <span>Matriks & Det (5m)</span>
+      </button>
+      <button onclick="setLearningStep(3)" id="step-btn-3" class="step-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition flex items-center gap-1.5">
+        <span class="w-4 h-4 rounded-full bg-slate-800 text-[10px] flex items-center justify-center">3</span>
+        <span>Tantangan AI (10m)</span>
+      </button>
+    </nav>
+
+    <!-- Tombol Aksi Kanan: Reset Kamera, Toggle UI, Mode VR -->
+    <div class="flex items-center gap-2">
+      <button onclick="resetCamera()" title="Reset Sudut Pandang Kamera" class="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition flex items-center gap-1.5">
+        <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        <span class="hidden md:inline">Reset Kamera</span>
+      </button>
+      <button id="vr-toggle-btn" onclick="toggleVRMode()" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white text-xs font-semibold shadow-lg shadow-indigo-500/25 transition flex items-center gap-1.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+        <span id="vr-btn-text">Mode VR / Stereoskopik</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- PANEL KIRI: KONTROL MATRIKS TRANSFORMASI & VEKTOR UJI -->
+  <aside id="left-panel" class="fixed top-[68px] left-3 bottom-3 w-[330px] max-w-[calc(100vw-24px)] z-10 flex flex-col gap-3 pointer-events-none">
+    <div class="pointer-events-auto bg-slate-900/80 backdrop-blur-xl border border-slate-800/90 rounded-2xl p-4 shadow-2xl overflow-y-auto custom-scroll flex-1 flex flex-col gap-4">
+      
+      <!-- Bagian 1: Matriks Transformasi A (3x3) -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-indigo-400 flex items-center gap-1.5">
+            <span>1. Matriks Transformasi A (3×3)</span>
+          </h2>
+          <button onclick="applyPreset('identity')" class="text-[11px] text-slate-400 hover:text-cyan-300 underline">Reset Identitas</button>
+        </div>
+        <p class="text-[11px] text-slate-400 mb-3 leading-relaxed">
+          Setiap kolom matriks merepresentasikan koordinat baru dari vektor basis <span class="text-rose-400 font-mono font-bold">î</span>, <span class="text-emerald-400 font-mono font-bold">ĵ</span>, dan <span class="text-sky-400 font-mono font-bold">k̂</span>.
+        </p>
+
+        <!-- Header Kolom Vektor Basis -->
+        <div class="grid grid-cols-3 gap-2 text-center mb-1.5 font-mono text-[11px] font-bold">
+          <div class="text-rose-400 bg-rose-500/10 py-0.5 rounded-md border border-rose-500/20">Kolom 1 (î)</div>
+          <div class="text-emerald-400 bg-emerald-500/10 py-0.5 rounded-md border border-emerald-500/20">Kolom 2 (ĵ)</div>
+          <div class="text-sky-400 bg-sky-500/10 py-0.5 rounded-md border border-sky-500/20">Kolom 3 (k̂)</div>
+        </div>
+
+        <!-- Grid Input 3x3 -->
+        <div class="grid grid-cols-3 gap-2 bg-slate-950/70 p-2.5 rounded-xl border border-slate-800/80">
+          <!-- Baris 1 (X) -->
+          <input type="number" step="0.1" min="-3" max="3" id="m00" value="1" oninput="onMatrixInput()" class="w-full bg-slate-900 border border-rose-500/40 focus:border-rose-400 rounded-lg py-1.5 px-2 text-center font-mono text-sm text-white focus:outline-none">
+          <input type="number" step="0.1" min="-3" max="3" id="m01" value="0" oninput="onMatrixInput()" class="w-full bg-slate-900 border border-emerald-500/40 focus:border-emerald-400 rounded-lg py-1.5 px-2 text-center font-mono text-sm text-white focus:outline-none">
+          <input type="number" step="0.1" min="-3" max="3" id="m02" value="0" oninput="onMatrixInput()" class="w-full bg-slate-900 border border-sky-500/40 focus:border-sky-400 rounded-lg py-1.5 px-2 text-center font-mono text-sm text-white focus:outline-none">
+          
+          <!-- Baris 2 (Y) -->
+          <input type="number" step="0.1" min="-3" max="3" id="m10" value="0" oninput="onMatrixInput()" class="w-full bg-slate-900 border border-rose-500/40 focus:border-rose-400 rounded-lg py-1.5 px-2 text-center font-mono text-sm text-white focus:outline-none">
+          <input type="number" step="0.1" min="-3" max="3" id="m11" value="1" oninput="onMatrixInput()" class="w-full bg-slate-900 border border-emerald-500/40 focus:border-emerald-400 rounded-lg py-1.5 px-2 text-center font-mono text-sm text-white focus:outline-none">
+          <input type="number" step="0.1" min="-3" max="3" id="m12" value="0" oninput="onMatrixInput()" class="w-full bg-slate-900 border border-sky-500/40 focus:border-sky-400 rounded-lg py-1.5 px-2 text-center font-mono text-sm text-white focus:outline-none">
+          
+          <!-- Baris 3 (Z) -->
+          <input type="number" step="0.1" min="-3" max="3" id="m20" value="0" oninput="onMatrixInput()" class="w-full bg-slate-900 border border-rose-500/40 focus:border-rose-400 rounded-lg py-1.5 px-2 text-center font-mono text-sm text-white focus:outline-none">
+          <input type="number" step="0.1" min="-3" max="3" id="m21" value="0" oninput="onMatrixInput()" class="w-full bg-slate-900 border border-emerald-500/40 focus:border-emerald-400 rounded-lg py-1.5 px-2 text-center font-mono text-sm text-white focus:outline-none">
+          <input type="number" step="0.1" min="-3" max="3" id="m22" value="1" oninput="onMatrixInput()" class="w-full bg-slate-900 border border-sky-500/40 focus:border-sky-400 rounded-lg py-1.5 px-2 text-center font-mono text-sm text-white focus:outline-none">
+        </div>
+
+        <!-- Preset Transformasi Cepat -->
+        <div class="mt-2.5">
+          <span class="text-[11px] text-slate-400 block mb-1.5">Preset Transformasi Klasik:</span>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button onclick="applyPreset('scale')" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-indigo-600/40 border border-slate-700 hover:border-indigo-500/50 text-[11px] font-medium transition">Skala 1.5×</button>
+            <button onclick="applyPreset('shear')" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-indigo-600/40 border border-slate-700 hover:border-indigo-500/50 text-[11px] font-medium transition">Geser (Shear)</button>
+            <button onclick="applyPreset('rotateZ')" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-indigo-600/40 border border-slate-700 hover:border-indigo-500/50 text-[11px] font-medium transition">Rotasi Z 45°</button>
+            <button onclick="applyPreset('reflect')" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-amber-600/30 border border-slate-700 hover:border-amber-500/50 text-[11px] font-medium text-amber-200 transition">Refleksi (Det -)</button>
+            <button onclick="applyPreset('project')" class="col-span-2 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-600/30 border border-slate-700 hover:border-rose-500/50 text-[11px] font-medium text-rose-200 transition">Proyeksi XY (Det = 0 / Singular)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bagian 2: Analisis Real-Time Determinan & Volume -->
+      <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-xs font-semibold text-slate-300">Determinan det(A):</span>
+          <span id="det-value" class="font-mono text-base font-bold text-cyan-400">1.00</span>
+        </div>
+        <div class="flex items-center justify-between text-[11px] mb-2">
+          <span class="text-slate-400">Status Matriks:</span>
+          <span id="matrix-status" class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-medium">Invertible (Punya Invers)</span>
+        </div>
+        <p id="det-explanation" class="text-[11px] text-slate-400 leading-relaxed border-t border-slate-800/80 pt-2">
+          Volume kubus satuan tetap <strong>1.00 satuan³</strong> dan orientasi ruang tidak terbalik.
+        </p>
+      </div>
+
+      <!-- Bagian 3: Titik Interaksi Aktif 2 - Vektor Uji v -->
+      <div class="border-t border-slate-800 pt-3">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400">2. Vektor Uji v & Bayangan T(v)</h2>
+          <label class="inline-flex items-center cursor-pointer gap-1.5">
+            <input type="checkbox" id="toggle-test-vector" checked onchange="toggleTestVectorVisibility()" class="rounded bg-slate-800 border-slate-600 text-amber-500 focus:ring-0">
+            <span class="text-[11px] text-slate-300">Tampilkan</span>
+          </label>
+        </div>
+
+        <div class="space-y-2 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/80">
+          <!-- Slider X -->
+          <div class="flex items-center gap-2 text-xs">
+            <span class="font-mono text-rose-400 w-6">vₓ:</span>
+            <input type="range" id="vx" min="-2" max="2" step="0.1" value="1" oninput="onVectorInput()" class="flex-1 accent-amber-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer">
+            <span id="vx-val" class="font-mono text-amber-300 w-8 text-right">1.0</span>
+          </div>
+          <!-- Slider Y -->
+          <div class="flex items-center gap-2 text-xs">
+            <span class="font-mono text-emerald-400 w-6">vᵧ:</span>
+            <input type="range" id="vy" min="-2" max="2" step="0.1" value="1" oninput="onVectorInput()" class="flex-1 accent-amber-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer">
+            <span id="vy-val" class="font-mono text-amber-300 w-8 text-right">1.0</span>
+          </div>
+          <!-- Slider Z -->
+          <div class="flex items-center gap-2 text-xs">
+            <span class="font-mono text-sky-400 w-6">v₂:</span>
+            <input type="range" id="vz" min="-2" max="2" step="0.1" value="0.5" oninput="onVectorInput()" class="flex-1 accent-amber-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer">
+            <span id="vz-val" class="font-mono text-amber-300 w-8 text-right">0.5</span>
+          </div>
+
+          <!-- Output Hasil Transformasi -->
+          <div class="mt-2 pt-2 border-t border-slate-800 flex items-center justify-between text-[11px] font-mono">
+            <span class="text-slate-400">Hasil <span class="text-fuchsia-400 font-bold">T(v) = A·v</span>:</span>
+            <span id="tv-output" class="text-fuchsia-300 font-bold">[1.0, 1.0, 0.5]</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- PANEL KANAN: MODUL BELAJAR & GENERATOR TANTANGAN GENERATIVE AI -->
+  <aside id="right-panel" class="fixed top-[68px] right-3 bottom-3 w-[350px] max-w-[calc(100vw-24px)] z-10 flex flex-col gap-3 pointer-events-none">
+    <div class="pointer-events-auto bg-slate-900/80 backdrop-blur-xl border border-slate-800/90 rounded-2xl p-4 shadow-2xl overflow-y-auto custom-scroll flex-1 flex flex-col gap-4">
+
+      <!-- KONTEN DINAMIS BERDASARKAN TAHAP PEMBELAJARAN (STEP 1, 2, 3) -->
+      
+      <!-- TAHAP 1: EKSPLORASI BASIS & RUANG -->
+      <div id="stage-content-1" class="stage-panel space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 text-[11px] font-semibold border border-indigo-500/30">Tahap 1 dari 3 • ±5 Menit</span>
+          <span class="text-xs text-slate-400">Konsep Dasar</span>
+        </div>
+        <h3 class="text-base font-bold text-white">Memahami Ruang Vektor $\mathbb{R}^3$ & Vektor Basis</h3>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          Dalam ruang 3 dimensi, setiap titik atau vektor dibentuk oleh kombinasi linier dari tiga <strong>vektor basis standar</strong>:
+        </p>
+        <ul class="space-y-1.5 text-xs bg-slate-950/70 p-3 rounded-xl border border-slate-800">
+          <li class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> <strong class="font-mono text-rose-400">î = [1, 0, 0]ᵀ</strong> : Arah sumbu X (Merah)</li>
+          <li class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> <strong class="font-mono text-emerald-400">ĵ = [0, 1, 0]ᵀ</strong> : Arah sumbu Y (Hijau)</li>
+          <li class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-sky-500"></span> <strong class="font-mono text-sky-400">k̂ = [0, 0, 1]ᵀ</strong> : Arah sumbu Z (Biru)</li>
+        </ul>
+        <div class="bg-indigo-950/40 border border-indigo-500/30 rounded-xl p-3 text-xs text-indigo-200 space-y-1.5">
+          <div class="font-semibold flex items-center gap-1.5">🧭 Aktivitas Mandiri 1:</div>
+          <p class="text-[11px] text-indigo-200/90 leading-relaxed">
+            1. Putar ruang 3D menggunakan klik-kiri & geser mouse (atau usap layar sentuh), lalu zoom dengan scroll.<br>
+            2. Geser slider <strong>Vektor Uji v</strong> (panah kuning) di panel kiri dan amati bagaimana posisi vektor terbentuk dari kubus satuan.
+          </p>
+        </div>
+        <button onclick="setLearningStep(2)" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition shadow-lg shadow-indigo-500/20">
+          Lanjut ke Tahap 2: Eksperimen Matriks →
+        </button>
+      </div>
+
+      <!-- TAHAP 2: EKSPERIMEN MATRIKS & DETERMINAN -->
+      <div id="stage-content-2" class="stage-panel hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[11px] font-semibold border border-cyan-500/30">Tahap 2 dari 3 • ±5 Menit</span>
+          <span class="text-xs text-slate-400">Eksperimen</span>
+        </div>
+        <h3 class="text-base font-bold text-white">Makna Geometris Matriks & Determinan</h3>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          Ketika matriks <strong>A</strong> mengalikan ruang vektor, kubus satuan berubah menjadi <em>parallelepiped</em> (balok miring). Nilai mutlak <strong>|det(A)|</strong> adalah <strong>faktor pengali volume</strong> kubus tersebut!
+        </p>
+        <div class="bg-cyan-950/40 border border-cyan-500/30 rounded-xl p-3 text-xs text-cyan-200 space-y-1.5">
+          <div class="font-semibold">🔬 Aktivitas Mandiri 2:</div>
+          <p class="text-[11px] text-cyan-200/90 leading-relaxed">
+            • Klik preset <strong>Skala 1.5×</strong> dan perhatikan perubahan volume menjadi 3.38.<br>
+            • Klik preset <strong>Refleksi (Det -)</strong>: determinan bernilai negatif karena orientasi ruang terbalik seperti cermin.<br>
+            • Klik preset <strong>Proyeksi XY (Det = 0)</strong>: kubus 3D gepeng menjadi bidang datar 2D sehingga informasi dimensi Z hilang (tidak punya invers).
+          </p>
+        </div>
+        <button onclick="setLearningStep(3)" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-xs font-semibold transition shadow-lg">
+          Lanjut ke Tahap 3: Tantangan Generative AI →
+        </button>
+      </div>
+
+      <!-- TAHAP 3 & FITUR UTAMA GENAI: SPATIAL CHALLENGE & DIAGNOSTIC ENGINE -->
+      <div id="stage-content-3" class="stage-panel hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="px-2.5 py-0.5 rounded-full bg-fuchsia-500/20 text-fuchsia-300 text-[11px] font-semibold border border-fuchsia-500/30">Tahap 3 dari 3 • 5–10 Menit</span>
+          <span class="text-xs text-emerald-400 font-mono font-semibold" id="score-badge">Skor: 0</span>
+        </div>
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <span>✨ AI Spatial Challenge Engine</span>
+        </h3>
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          Generative AI akan merancang target geometri 3D baru (kerangka bayangan cyan putus-putus). Sesuaikan elemen matriks 3×3 di panel kiri agar kubus Anda tepat berimpit dengan target AI!
+        </p>
+
+        <!-- Kontrol Tingkat Kesulitan & Tombol Generate -->
+        <div class="bg-slate-950/80 border border-indigo-500/40 rounded-xl p-3 space-y-2.5 ai-glow">
+          <div class="flex items-center justify-between gap-2">
+            <label for="ai-difficulty" class="text-xs font-medium text-slate-300">Level Tantangan:</label>
+            <select id="ai-difficulty" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-indigo-500">
+              <option value="Mudah">Mudah (Skala / Refleksi)</option>
+              <option value="Sedang" selected>Sedang (Geser / Kombinasi)</option>
+              <option value="Sulit">Sulit (Transformasi 3D Kompleks)</option>
+            </select>
+          </div>
+
+          <button id="btn-generate-challenge" onclick="generateAIChallenge()" class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-cyan-600 hover:opacity-95 text-white text-xs font-bold shadow-lg transition flex items-center justify-center gap-2">
+            <span>⚡ Buat Tantangan Visual Baru (GenAI)</span>
+          </button>
+        </div>
+
+        <!-- Area Misi Aktif dari AI -->
+        <div id="ai-mission-card" class="hidden bg-slate-950/90 border border-cyan-500/40 rounded-xl p-3 space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <span id="mission-title" class="text-xs font-bold text-cyan-300">Misi Spasial #1</span>
+            <span id="mission-target-det" class="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">Target det: ?</span>
+          </div>
+          <p id="mission-desc" class="text-xs text-slate-200 leading-relaxed"></p>
+          <div class="bg-slate-900/90 p-2 rounded-lg border border-slate-800 text-[11px] text-amber-300/90">
+            <strong>💡 Petunjuk AI:</strong> <span id="mission-hint"></span>
+          </div>
+
+          <!-- Indikator Kecocokan Real-Time -->
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-400">Akurasi Geometri saat ini:</span>
+              <span id="match-accuracy-text" class="font-mono font-bold text-slate-200">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div id="match-accuracy-bar" class="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Tombol Evaluasi Diagnostik AI -->
+          <button id="btn-evaluate-ai" onclick="evaluateWithAI()" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-md">
+            <span>🔍 Periksa & Analisis Jawaban dengan AI</span>
+          </button>
+        </div>
+
+        <!-- Output Analisis Diagnostik AI -->
+        <div id="ai-feedback-box" class="hidden bg-slate-950/95 border border-purple-500/40 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-purple-300 flex items-center gap-1.5">🤖 Analisis Diagnostik AI</span>
+            <span id="feedback-badge" class="text-[10px] px-2 py-0.5 rounded-full font-semibold">Evaluasi</span>
+          </div>
+          <div id="ai-feedback-content" class="text-xs text-slate-200 leading-relaxed space-y-1.5"></div>
+        </div>
+      </div>
+
+      <!-- LEGENDA VISUAL RUANG 3D (Selalu terlihat di bagian bawah panel kanan) -->
+      <div class="mt-auto pt-3 border-t border-slate-800/90">
+        <div class="text-[11px] font-semibold text-slate-400 mb-2">Legenda Objek 3D:</div>
+        <div class="grid grid-cols-2 gap-1.5 text-[11px] text-slate-300">
+          <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-indigo-500/40 border border-indigo-400"></span> Kubus Transformasi</div>
+          <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded border border-dashed border-cyan-400"></span> Target AI (Ghost)</div>
+          <div class="flex items-center gap-1.5"><span class="w-3 h-1.5 bg-amber-400 rounded"></span> Vektor Uji (v)</div>
+          <div class="flex items-center gap-1.5"><span class="w-3 h-1.5 bg-fuchsia-400 rounded"></span> Hasil T(v) = A·v</div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- TOMBOL TOGGLE PANEL UNTUK LAYAR MOBILE / KECIL -->
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex md:hidden gap-2">
+    <button onclick="toggleMobilePanels('left')" class="px-3.5 py-2 rounded-full bg-slate-900/95 border border-indigo-500/50 text-xs font-semibold text-white shadow-xl">
+      🎛️ Kontrol Matriks
+    </button>
+    <button onclick="toggleMobilePanels('right')" class="px-3.5 py-2 rounded-full bg-indigo-600/95 border border-indigo-400 text-xs font-semibold text-white shadow-xl">
+      🤖 Modul & Tantangan AI
+    </button>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. KONFIGURASI GEMINI API & STATE APLIKASI
+    // =========================================================================
+    const apiKey = ""; // Disediakan otomatis oleh runtime environment
+    const GEMINI_MODEL = "gemini-3-flash-preview";
+
+    // State Matriks 3x3 (Row-major: state.currentMatrix[row][col])
+    const state = {
+      currentMatrix: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1]
+      ],
+      animatedMatrix: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1]
+      ],
+      testVector: { x: 1.0, y: 1.0, z: 0.5 },
+      isVRMode: false,
+      activeStep: 1,
+      score: 0,
+      challengeActive: false,
+      targetChallenge: null // Menyimpan objek tantangan dari AI
+    };
+
+    // =========================================================================
+    // 2. INISIALISASI SCENE THREE.JS (RUANG 3D & MODE STEREOSKOPIK VR)
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090d16);
+    scene.fog = new THREE.FogExp2(0x090d16, 0.045);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(4.2, 3.4, 4.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    // Kontrol Kamera Orbit (Mendukung Mouse & Touch)
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 2;
+    controls.maxDistance = 18;
+
+    // Pencahayaan Ruang 3D
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+
+    const dirLight1 = new THREE.DirectionalLight(0x818cf8, 0.9);
+    dirLight1.position.set(5, 8, 6);
+    scene.add(dirLight1);
+
+    const dirLight2 = new THREE.DirectionalLight(0x38bdf8, 0.5);
+    dirLight2.position.set(-5, -4, -5);
+    scene.add(dirLight2);
+
+    // Grid Lantai & Sumbu Koordinat Utama
+    const gridHelper = new THREE.GridHelper(10, 10, 0x334155, 0x1e293b);
+    scene.add(gridHelper);
+
+    // Sumbu Koordinat Panjang (X=Merah, Y=Hijau, Z=Biru)
+    function createAxisLine(dir, color) {
+      const points = [
+        new THREE.Vector3(-dir.x * 5, -dir.y * 5, -dir.z * 5),
+        new THREE.Vector3(dir.x * 5, dir.y * 5, dir.z * 5)
+      ];
+      const geometry = new THREE.BufferGeometry().setFromPoints(points);
+      const material = new THREE.LineBasicMaterial({ color: color, transparent: true, opacity: 0.35 });
+      return new THREE.Line(geometry, material);
+    }
+    scene.add(createAxisLine(new THREE.Vector3(1, 0, 0), 0xf43f5e));
+    scene.add(createAxisLine(new THREE.Vector3(0, 1, 0), 0x10b981));
+    scene.add(createAxisLine(new THREE.Vector3(0, 0, 1), 0x0ea5e9));
+
+    // =========================================================================
+    // 3. OBJEK GEOMETRI TRANSFORMASI (UNIT CUBE, BASIS VECTORS, GHOST TARGET)
+    // =========================================================================
+    
+    // Kubus Satuan [0,1]^3 yang dapat ditransformasi titik sudutnya secara dinamis
+    const baseVertices = [
+      new THREE.Vector3(0, 0, 0), // 0
+      new THREE.Vector3(1, 0, 0), // 1
+      new THREE.Vector3(1, 1, 0), // 2
+      new THREE.Vector3(0, 1, 0), // 3
+      new THREE.Vector3(0, 0, 1), // 4
+      new THREE.Vector3(1, 0, 1), // 5
+      new THREE.Vector3(1, 1, 1), // 6
+      new THREE.Vector3(0, 1, 1)  // 7
+    ];
+
+    const cubeIndices = [
+      0, 2, 1, 0, 3, 2, // Belakang
+      4, 5, 6, 4, 6, 7, // Depan
+      0, 1, 5, 0, 5, 4, // Bawah
+      2, 3, 7, 2, 7, 6, // Atas
+      0, 4, 7, 0, 7, 3, // Kiri
+      1, 2, 6, 1, 6, 5  // Kanan
+    ];
+
+    const edgePairs = [
+      [0,1], [1,2], [2,3], [3,0],
+      [4,5], [5,6], [6,7], [7,4],
+      [0,4], [1,5], [2,6], [3,7]
+    ];
+
+    // Mesh Kubus Utama (Transparan)
+    const unitCubeGeo = new THREE.BufferGeometry();
+    const unitCubePositions = new Float32Array(8 * 3);
+    unitCubeGeo.setAttribute('position', new THREE.BufferAttribute(unitCubePositions, 3));
+    unitCubeGeo.setIndex(cubeIndices);
+
+    const unitCubeMat = new THREE.MeshPhongMaterial({
+      color: 0x6366f1,
+      transparent: true,
+      opacity: 0.28,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const unitCubeMesh = new THREE.Mesh(unitCubeGeo, unitCubeMat);
+    scene.add(unitCubeMesh);
+
+    // Wireframe Kubus Utama
+    const wireGeo = new THREE.BufferGeometry();
+    const wirePositions = new Float32Array(edgePairs.length * 2 * 3);
+    wireGeo.setAttribute('position', new THREE.BufferAttribute(wirePositions, 3));
+    const wireMat = new THREE.LineBasicMaterial({ color: 0xa5b4fc, linewidth: 2 });
+    const unitCubeWire = new THREE.LineSegments(wireGeo, wireMat);
+    scene.add(unitCubeWire);
+
+    // Ghost Target Cube (Untuk Mode Tantangan AI)
+    const ghostWireGeo = new THREE.BufferGeometry();
+    const ghostWirePositions = new Float32Array(edgePairs.length * 2 * 3);
+    ghostWireGeo.setAttribute('position', new THREE.BufferAttribute(ghostWirePositions, 3));
+    const ghostWireMat = new THREE.LineDashedMaterial({
+      color: 0x22d3ee,
+      dashSize: 0.15,
+      gapSize: 0.1,
+    });
+    const ghostCubeWire = new THREE.LineSegments(ghostWireGeo, ghostWireMat);
+    ghostCubeWire.visible = false;
+    scene.add(ghostCubeWire);
+
+    // Helper untuk membuat Panah 3D Vektor
+    function createVectorArrow(color) {
+      const dir = new THREE.Vector3(1, 0, 0);
+      const origin = new THREE.Vector3(0, 0, 0);
+      const arrow = new THREE.ArrowHelper(dir, origin, 1, color, 0.18, 0.1);
+      scene.add(arrow);
+      return arrow;
+    }
+
+    // Tiga Vektor Basis (i, j, k)
+    const arrowI = createVectorArrow(0xf43f5e); // Merah (Kolom 1)
+    const arrowJ = createVectorArrow(0x10b981); // Hijau (Kolom 2)
+    const arrowK = createVectorArrow(0x38bdf8); // Biru (Kolom 3)
+
+    // Vektor Uji v (Kuning) & Vektor Hasil Transformasi T(v) (Magenta)
+    const arrowTestV = createVectorArrow(0xfbbf24);
+    const arrowTransformedV = createVectorArrow(0xe879f9);
+
+    function updateArrow(arrow, vec3) {
+      const len = vec3.length();
+      if (len < 0.001) {
+        arrow.visible = false;
+      } else {
+        arrow.visible = true;
+        arrow.setDirection(vec3.clone().normalize());
+        arrow.setLength(len, Math.min(0.22, len * 0.3), Math.min(0.12, len * 0.2));
+      }
+    }
+
+    // Fungsi perkalian Matriks 3x3 dengan Vektor 3D
+    function multiplyMatrixVector(m, v) {
+      return new THREE.Vector3(
+        m[0][0] * v.x + m[0][1] * v.y + m[0][2] * v.z,
+        m[1][0] * v.x + m[1][1] * v.y + m[1][2] * v.z,
+        m[2][0] * v.x + m[2][1] * v.y + m[2][2] * v.z
+      );
+    }
+
+    // Memperbarui Geometri Kubus dari Matriks 3x3
+    function updateCubeGeometryFromMatrix(matrix, posAttr, wirePosAttr) {
+      const transformedPts = baseVertices.map(v => multiplyMatrixVector(matrix, v));
+      
+      for (let i = 0; i < 8; i++) {
+        posAttr.setXYZ(i, transformedPts[i].x, transformedPts[i].y, transformedPts[i].z);
+      }
+      posAttr.needsUpdate = true;
+
+      let ptr = 0;
+      for (const [a, b] of edgePairs) {
+        wirePosAttr.setXYZ(ptr++, transformedPts[a].x, transformedPts[a].y, transformedPts[a].z);
+        wirePosAttr.setXYZ(ptr++, transformedPts[b].x, transformedPts[b].y, transformedPts[b].z);
+      }
+      wirePosAttr.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 4. LOGIKA MATEMATIKA & INTERAKSI UI
+    // =========================================================================
+
+    function calculateDeterminant(m) {
+      return (
+        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+        m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+        m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+      );
+    }
+
+    function onMatrixInput() {
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          const val = parseFloat(document.getElementById(`m${r}${c}`).value);
+          state.currentMatrix[r][c] = isNaN(val) ? 0 : val;
+        }
+      }
+      updateMathStats();
+    }
+
+    function setMatrixValues(m) {
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          const rounded = Math.round(m[r][c] * 100) / 100;
+          state.currentMatrix[r][c] = rounded;
+          document.getElementById(`m${r}${c}`).value = rounded;
+        }
+      }
+      updateMathStats();
+    }
+
+    function applyPreset(type) {
+      let m;
+      switch (type) {
+        case 'identity':
+          m = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+          break;
+        case 'scale':
+          m = [[1.5, 0, 0], [0, 1.5, 0], [0, 0, 1.5]];
+          break;
+        case 'shear':
+          m = [[1, 0.8, 0], [0, 1, 0], [0, 0.5, 1]];
+          break;
+        case 'rotateZ':
+          const s = 0.71; // cos(45) & sin(45)
+          m = [[s, -s, 0], [s, s, 0], [0, 0, 1]];
+          break;
+        case 'reflect':
+          m = [[-1, 0, 0], [0, 1, 0], [0, 0, 1]];
+          break;
+        case 'project':
+          m = [[1, 0, 0], [0, 1, 0], [0, 0, 0]];
+          break;
+      }
+      setMatrixValues(m);
+    }
+
+    function updateMathStats() {
+      const det = calculateDeterminant(state.currentMatrix);
+      const detEl = document.getElementById('det-value');
+      const statusEl = document.getElementById('matrix-status');
+      const expEl = document.getElementById('det-explanation');
+
+      detEl.textContent = det.toFixed(2);
+
+      if (Math.abs(det) < 0.001) {
+        detEl.className = "font-mono text-base font-bold text-rose-400";
+        statusEl.textContent = "Singular (Tidak Punya Invers)";
+        statusEl.className = "px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 font-medium";
+        expEl.innerHTML = `Karena <strong>det(A) = 0</strong>, ruang 3D terkompresi menjadi bidang/garis bervolume <strong>0</strong>. Transformasi ini tidak dapat dibalik.`;
+        unitCubeMat.color.setHex(0xf43f5e);
+      } else if (det < 0) {
+        detEl.className = "font-mono text-base font-bold text-amber-400";
+        statusEl.textContent = "Invertible (Orientasi Terbalik)";
+        statusEl.className = "px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium";
+        expEl.innerHTML = `Volume kubus menjadi <strong>${Math.abs(det).toFixed(2)} satuan³</strong>, dan tanda negatif menandakan ruang mengalami <strong>refleksi/pencerminan</strong>.`;
+        unitCubeMat.color.setHex(0xf59e0b);
+      } else {
+        detEl.className = "font-mono text-base font-bold text-cyan-400";
+        statusEl.textContent = "Invertible (Punya Invers)";
+        statusEl.className = "px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-medium";
+        expEl.innerHTML = `Volume kubus satuan berubah menjadi <strong>${det.toFixed(2)} satuan³</strong> dengan orientasi ruang tetap terjaga.`;
+        unitCubeMat.color.setHex(0x6366f1);
+      }
+
+      updateTestVectorDisplay();
+      updateChallengeAccuracy();
+    }
+
+    function onVectorInput() {
+      state.testVector.x = parseFloat(document.getElementById('vx').value);
+      state.testVector.y = parseFloat(document.getElementById('vy').value);
+      state.testVector.z = parseFloat(document.getElementById('vz').value);
+
+      document.getElementById('vx-val').textContent = state.testVector.x.toFixed(1);
+      document.getElementById('vy-val').textContent = state.testVector.y.toFixed(1);
+      document.getElementById('vz-val').textContent = state.testVector.z.toFixed(1);
+
+      updateTestVectorDisplay();
+    }
+
+    function updateTestVectorDisplay() {
+      const v = new THREE.Vector3(state.testVector.x, state.testVector.y, state.testVector.z);
+      const tv = multiplyMatrixVector(state.currentMatrix, v);
+      document.getElementById('tv-output').textContent = `[${tv.x.toFixed(2)}, ${tv.y.toFixed(2)}, ${tv.z.toFixed(2)}]`;
+    }
+
+    function toggleTestVectorVisibility() {
+      const show = document.getElementById('toggle-test-vector').checked;
+      arrowTestV.visible = show;
+      arrowTransformedV.visible = show;
+    }
+
+    // =========================================================================
+    // 5. INTEGRASI GENERATIVE AI (GEMINI_API) - SPATIAL CHALLENGE & DIAGNOSTIC
+    // =========================================================================
+
+    // Helper Fetch dengan Exponential Backoff
+    async function callGeminiWithBackoff(payload, retries = 3) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+      for (let i = 0; i < retries; i++) {
+        try {
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return await response.json();
+        } catch (err) {
+          if (i === retries - 1) throw err;
+          await new Promise(res => setTimeout(res, Math.pow(2, i) * 1000));
+        }
+      }
+    }
+
+    // FITUR A: Generate Tantangan Visual 3D Otomatis (Structured JSON)
+    async function generateAIChallenge() {
+      const btn = document.getElementById('btn-generate-challenge');
+      const difficulty = document.getElementById('ai-difficulty').value;
+
+      btn.disabled = true;
+      btn.innerHTML = `<svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> <span>AI Merancang Geometri 3D...</span>`;
+
+      const prompt = `Buat satu tantangan pembelajaran interaktif Aljabar Linier 3D tentang transformasi matriks 3x3 pada kubus satuan dengan tingkat kesulitan: ${difficulty}.
+      Aturan nilai matriks target:
+      - Elemen matriks harus angka desimal sederhana (kelipatan 0.5 atau bilangan bulat antara -2 sampai 2) agar mudah diatur mahasiswa menggunakan input angka.
+      - Untuk level Mudah: gunakan skala sederhana atau refleksi sumbu.
+      - Untuk level Sedang: gunakan geser (shear) atau kombinasi skala + geser 2 sumbu.
+      - Untuk level Sulit: gunakan kombinasi transformasi 3 sumbu atau proyeksi khusus.
+      Jangan sebutkan angka elemen matriks secara langsung di dalam deskripsi misi maupun petunjuk, berikan deskripsi geometris/spasialnya saja agar mahasiswa berpikir!`;
+
+      const payload = {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              title: { type: "STRING", description: "Judul singkat misi spasial" },
+              description: { type: "STRING", description: "Deskripsi perubahan bentuk ruang/kubus yang harus dicapai mahasiswa tanpa membocorkan angka matriks" },
+              hint: { type: "STRING", description: "Petunjuk konseptual mengenai arah vektor basis i, j, atau k" },
+              targetMatrix: {
+                type: "ARRAY",
+                description: "Matriks 3x3 (array of 3 arrays of 3 numbers)",
+                items: {
+                  type: "ARRAY",
+                  items: { type: "NUMBER" }
+                }
+              }
+            },
+            required: ["title", "description", "hint", "targetMatrix"]
+          }
+        }
+      };
+
+      try {
+        const result = await callGeminiWithBackoff(payload);
+        const textResponse = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!textResponse) throw new Error("Respon AI kosong");
+
+        const challengeData = JSON.parse(textResponse);
+        
+        // Validasi struktur matriks 3x3
+        if (!Array.isArray(challengeData.targetMatrix) || challengeData.targetMatrix.length !== 3) {
+          throw new Error("Format matriks AI tidak valid");
+        }
+
+        state.targetChallenge = challengeData;
+        state.challengeActive = true;
+
+        // Reset kubus pengguna ke identitas agar mulai dari awal
+        applyPreset('identity');
+
+        // Render Ghost Cube (Target Bayangan Cyan) di Ruang 3D
+        updateCubeGeometryFromMatrix(challengeData.targetMatrix, unitCubeGeo.attributes.position, ghostWireGeo.attributes.position);
+        // Kembalikan unitCubeGeo ke matriks pengguna
+        updateCubeGeometryFromMatrix(state.currentMatrix, unitCubeGeo.attributes.position, wireGeo.attributes.position);
+        
+        ghostCubeWire.computeLineDistances();
+        ghostCubeWire.visible = true;
+
+        // Update UI Misi
+        const targetDet = calculateDeterminant(challengeData.targetMatrix);
+        document.getElementById('mission-title').textContent = challengeData.title;
+        document.getElementById('mission-desc').textContent = challengeData.description;
+        document.getElementById('mission-hint').textContent = challengeData.hint;
+        document.getElementById('mission-target-det').textContent = `Target det: ${targetDet.toFixed(2)}`;
+        document.getElementById('ai-mission-card').classList.remove('hidden');
+        document.getElementById('ai-feedback-box').classList.add('hidden');
+
+        updateChallengeAccuracy();
+        showToast("Tantangan 3D baru berhasil dibuat oleh Gemini AI!", "✨");
+      } catch (error) {
+        // Fallback cerdas jika API gagal/offline
+        const fallbackMatrix = [[1.5, 0.5, 0], [0, 1, 0], [0, 0, 1]];
+        state.targetChallenge = {
+          title: "Misi Geser & Peregangan Sumbu X",
+          description: "Regangkan kubus satuan sebesar 1.5 kali pada arah sumbu X, dan berikan efek geser (shear) ke arah X positif seiring kenaikan sumbu Y.",
+          hint: "Perhatikan kolom pertama (vektor î) dan elemen baris pertama kolom kedua pada vektor ĵ.",
+          targetMatrix: fallbackMatrix
+        };
+        state.challengeActive = true;
+        applyPreset('identity');
+        updateCubeGeometryFromMatrix(fallbackMatrix, unitCubeGeo.attributes.position, ghostWireGeo.attributes.position);
+        updateCubeGeometryFromMatrix(state.currentMatrix, unitCubeGeo.attributes.position, wireGeo.attributes.position);
+        ghostCubeWire.computeLineDistances();
+        ghostCubeWire.visible = true;
+
+        document.getElementById('mission-title').textContent = state.targetChallenge.title;
+        document.getElementById('mission-desc').textContent = state.targetChallenge.description;
+        document.getElementById('mission-hint').textContent = state.targetChallenge.hint;
+        document.getElementById('mission-target-det').textContent = `Target det: 1.50`;
+        document.getElementById('ai-mission-card').classList.remove('hidden');
+        updateChallengeAccuracy();
+        showToast("Mode tantangan cadangan diaktifkan.", "⚡");
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<span>⚡ Buat Tantangan Visual Baru (GenAI)</span>`;
+      }
+    }
+
+    // Menghitung persentase akurasi antara matriks pengguna dan matriks target AI
+    function updateChallengeAccuracy() {
+      if (!state.challengeActive || !state.targetChallenge) return 0;
+
+      const target = state.targetChallenge.targetMatrix;
+      const current = state.currentMatrix;
+      let totalSqError = 0;
+
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          const diff = target[r][c] - current[r][c];
+          totalSqError += diff * diff;
+        }
+      }
+
+      const rmse = Math.sqrt(totalSqError / 9);
+      const accuracy = Math.max(0, Math.min(100, Math.round((1 - rmse / 1.5) * 100)));
+
+      document.getElementById('match-accuracy-text').textContent = `${accuracy}%`;
+      document.getElementById('match-accuracy-bar').style.width = `${accuracy}%`;
+      return accuracy;
+    }
+
+    // FITUR B: Evaluasi Diagnostik & Pedagogis dengan Gemini AI
+    async function evaluateWithAI() {
+      if (!state.targetChallenge) return;
+
+      const btn = document.getElementById('btn-evaluate-ai');
+      const feedbackBox = document.getElementById('ai-feedback-box');
+      const feedbackContent = document.getElementById('ai-feedback-content');
+      const feedbackBadge = document.getElementById('feedback-badge');
+
+      const accuracy = updateChallengeAccuracy();
+      btn.disabled = true;
+      btn.innerHTML = `<svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> <span>AI Menganalisis Matriks Anda...</span>`;
+
+      const userDet = calculateDeterminant(state.currentMatrix).toFixed(2);
+      const targetDet = calculateDeterminant(state.targetChallenge.targetMatrix).toFixed(2);
+
+      const prompt = `Anda adalah asisten dosen Aljabar Linier yang ramah dan analitis.
+      Mahasiswa sedang menyelesaikan misi: "${state.targetChallenge.title}" (${state.targetChallenge.description}).
+      Matriks Target AI: ${JSON.stringify(state.targetChallenge.targetMatrix)} (Determinan = ${targetDet}).
+      Matriks Input Mahasiswa saat ini: ${JSON.stringify(state.currentMatrix)} (Determinan = ${userDet}).
+      Tingkat Akurasi Geometri: ${accuracy}%.
+
+      Berikan umpan balik singkat (maksimal 3 kalimat padat dalam Bahasa Indonesia):
+      1. Jika akurasi >= 95%: Ucapkan selamat dan jelaskan secara singkat mengapa transformasi vektor basis dan determinannya sudah tepat.
+      2. Jika akurasi < 95%: Jelaskan vektor basis kolom mana (kolom 1/î, kolom 2/ĵ, atau kolom 3/k̂) yang arah atau panjangnya masih berbeda dari target bayangan, tanpa langsung memberikan semua angka jawaban.`;
+
+      try {
+        const result = await callGeminiWithBackoff({
+          contents: [{ parts: [{ text: prompt }] }]
+        });
+        const reply = result?.candidates?.[0]?.content?.parts?.[0]?.text || "Analisis selesai.";
+
+        feedbackBox.classList.remove('hidden');
+        if (accuracy >= 95) {
+          state.score += 100;
+          document.getElementById('score-badge').textContent = `Skor: ${state.score}`;
+          feedbackBadge.textContent = "Sempurna (+100 Poin)";
+          feedbackBadge.className = "text-[10px] px-2 py-0.5 rounded-full font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+          showToast("Luar biasa! Transformasi Anda tepat sasaran!", "🎉");
+        } else {
+          feedbackBadge.textContent = `Akurasi ${accuracy}%`;
+          feedbackBadge.className = "text-[10px] px-2 py-0.5 rounded-full font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40";
+        }
+        feedbackContent.textContent = reply;
+      } catch (err) {
+        feedbackBox.classList.remove('hidden');
+        feedbackContent.textContent = accuracy >= 95
+          ? "Selamat! Matriks Anda sudah sejajar dengan bayangan target dengan determinan yang sesuai."
+          : `Akurasi Anda saat ini ${accuracy}%. Periksa kembali kesesuaian ujung panah vektor basis î (merah), ĵ (hijau), dan k̂ (biru) terhadap sudut kerangka target cyan.`;
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<span>🔍 Periksa & Analisis Jawaban dengan AI</span>`;
+      }
+    }
+
+    // =========================================================================
+    // 6. KONTROL UI TAMBAHAN (STEPPER BELAJAR, VR MODE, KAMERA, TOAST)
+    // =========================================================================
+
+    function setLearningStep(step) {
+      state.activeStep = step;
+      for (let i = 1; i <= 3; i++) {
+        const btn = document.getElementById(`step-btn-${i}`);
+        const panel = document.getElementById(`stage-content-${i}`);
+        if (i === step) {
+          btn.className = "step-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-indigo-600 text-white shadow";
+          panel.classList.remove('hidden');
+        } else {
+          btn.className = "step-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition flex items-center gap-1.5";
+          panel.classList.add('hidden');
+        }
+      }
+      // Sembunyikan ghost cube jika bukan di tahap tantangan
+      if (step !== 3) {
+        ghostCubeWire.visible = false;
+      } else if (state.challengeActive) {
+        ghostCubeWire.visible = true;
+      }
+    }
+
+    function resetCamera() {
+      camera.position.set(4.2, 3.4, 4.8);
+      controls.target.set(0.3, 0.3, 0.3);
+      controls.update();
+      showToast("Posisi kamera dikembalikan ke sudut pandang awal.", "🎥");
+    }
+
+    // Mode Stereoskopik Side-by-Side VR (Kompatibel dengan Google Cardboard / WebVR)
+    function toggleVRMode() {
+      state.isVRMode = !state.isVRMode;
+      const btnText = document.getElementById('vr-btn-text');
+      if (state.isVRMode) {
+        btnText.textContent = "Keluar Mode VR";
+        showToast("Mode VR Stereoskopik (Side-by-Side) aktif! Gunakan headset VR ponsel atau putar kamera.", "🥽");
+      } else {
+        btnText.textContent = "Mode VR / Stereoskopik";
+        renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+        renderer.setScissorTest(false);
+        showToast("Kembali ke tampilan 3D standar.", "🖥️");
+      }
+    }
+
+    let toastTimeout;
+    function showToast(msg, icon = "ℹ️") {
+      const box = document.getElementById('toast-box');
+      document.getElementById('toast-text').textContent = msg;
+      document.getElementById('toast-icon').textContent = icon;
+      box.classList.remove('opacity-0', 'translate-y-[-10px]');
+      box.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        box.classList.add('opacity-0', 'translate-y-[-10px]');
+        box.classList.remove('opacity-100', 'translate-y-0');
+      }, 3200);
+    }
+
+    function toggleMobilePanels(side) {
+      const left = document.getElementById('left-panel');
+      const right = document.getElementById('right-panel');
+      if (side === 'left') {
+        left.classList.toggle('hidden');
+        right.classList.add('hidden');
+      } else {
+        right.classList.toggle('hidden');
+        left.classList.add('hidden');
+      }
+    }
+
+    // Responsif saat layar diubah ukurannya
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 7. ANIMATION LOOP UTAMA (SMOOTH INTERPOLATION & RENDERING)
+    // =========================================================================
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // Interpolasi mulus (Lerp) dari animatedMatrix menuju currentMatrix
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          state.animatedMatrix[r][c] += (state.currentMatrix[r][c] - state.animatedMatrix[r][c]) * 0.14;
+        }
+      }
+
+      // Perbarui geometri Kubus Satuan
+      updateCubeGeometryFromMatrix(
+        state.animatedMatrix,
+        unitCubeGeo.attributes.position,
+        wireGeo.attributes.position
+      );
+
+      // Perbarui Panah Vektor Basis (Kolom 1, 2, 3 matriks)
+      const col1 = new THREE.Vector3(state.animatedMatrix[0][0], state.animatedMatrix[1][0], state.animatedMatrix[2][0]);
+      const col2 = new THREE.Vector3(state.animatedMatrix[0][1], state.animatedMatrix[1][1], state.animatedMatrix[2][1]);
+      const col3 = new THREE.Vector3(state.animatedMatrix[0][2], state.animatedMatrix[1][2], state.animatedMatrix[2][2]);
+
+      updateArrow(arrowI, col1);
+      updateArrow(arrowJ, col2);
+      updateArrow(arrowK, col3);
+
+      // Perbarui Panah Vektor Uji v dan Bayangannya T(v)
+      if (document.getElementById('toggle-test-vector').checked) {
+        const v = new THREE.Vector3(state.testVector.x, state.testVector.y, state.testVector.z);
+        const tv = multiplyMatrixVector(state.animatedMatrix, v);
+        updateArrow(arrowTestV, v);
+        updateArrow(arrowTransformedV, tv);
+      }
+
+      controls.update();
+
+      // Render Mode VR (Split-screen Stereoskopik) vs Normal
+      if (state.isVRMode) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const halfW = w / 2;
+
+        renderer.setScissorTest(true);
+
+        // Mata Kiri
+        renderer.setViewport(0, 0, halfW, h);
+        renderer.setScissor(0, 0, halfW, h);
+        camera.aspect = halfW / h;
+        camera.updateProjectionMatrix();
+        renderer.render(scene, camera);
+
+        // Mata Kanan (sedikit pergeseran paralaks stereo)
+        renderer.setViewport(halfW, 0, halfW, h);
+        renderer.setScissor(halfW, 0, halfW, h);
+        const origPos = camera.position.clone();
+        camera.position.x += 0.08;
+        renderer.render(scene, camera);
+        camera.position.copy(origPos);
+      } else {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.render(scene, camera);
+      }
+    }
+
+    // Mulai Aplikasi saat halaman selesai dimuat
+    window.onload = function () {
+      updateMathStats();
+      onVectorInput();
+      animate();
+    };
+  </script>
+</body>
+</html>
